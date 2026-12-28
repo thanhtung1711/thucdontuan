@@ -1,0 +1,69 @@
+// Shopping list maths. Pure functions: no storage, no UI.
+//
+// Purchases are remembered per day (bought[key][date] = quantity), so skipping a
+// day that is already bought never makes other days look bought too.
+const shopping = (() => {
+  const sum = list => list.reduce((a, b) => a + b, 0);
+
+  // Round up to an amount one can actually buy. Done on merged totals, never per
+  // dish, so that 3.75 + 3.75 eggs becomes 8 and not 4 + 4 plus waste elsewhere.
+  function buyable(n, unit) {
+    if (n < 1e-6) return 0;
+    const u = unit.toLowerCase();
+    let step = 1;
+    if (['kg', 'ký', 'kí', 'cân', 'lạng', 'l', 'lít'].includes(u)) step = 0.1;
+    else if (['g', 'gr', 'gram', 'gam', 'ml'].includes(u)) step = n < 10 ? 1 : 10;
+    else if (n <= 0.5) step = 0.5; // half a pineapple
+    return Math.round(Math.ceil(n / step - 1e-6) * step * 1000) / 1000;
+  }
+
+  // Merge only when name and unit both match. Items without a quantity stay apart.
+  const keyOf = i => [i.name.toLowerCase(), i.unit.toLowerCase(), i.qty === null ? 'any' : 'qty'].join('|');
+
+  // week: [{ date, dishes: [{ dish, factor }] }] for all 7 days; factor = people eating / dish.serves.
+  // Items without a quantity count as 1 per dish.
+  // Returns [{ key, name, unit, noQty, dishes, needByDay, need, left }] for the days not skipped.
+  function build(week, skip, bought) {
+    const items = new Map();
+    for (const { date, dishes } of week) {
+      for (const { dish, factor } of dishes) for (const ing of dish.ingredients) {
+        const key = keyOf(ing);
+        if (!items.has(key)) items.set(key, { key, name: ing.name, unit: ing.unit, noQty: ing.qty === null, dishes: new Set(), needByDay: {} });
+        const item = items.get(key);
+        item.needByDay[date] = (item.needByDay[date] ?? 0) + (ing.qty === null ? 1 : ing.qty * factor);
+        if (!skip.includes(date)) item.dishes.add(dish.name);
+      }
+    }
+    const list = [...items.values()].filter(i => i.dishes.size);
+    for (const item of list) {
+      const got = bought[item.key] ?? {};
+      const need = sum(Object.keys(item.needByDay).filter(d => !skip.includes(d)).map(d => item.needByDay[d]));
+      // Whatever was bought for a skipped day is reserved for that day.
+      const reserved = sum(skip.map(d => Math.min(item.needByDay[d] ?? 0, got[d] ?? 0)));
+      const usable = sum(Object.values(got)) - reserved;
+      item.need = buyable(need, item.unit);
+      // No quantity ("a bit of salt"): one purchase covers every dish.
+      item.left = item.noQty ? (Object.keys(got).length ? 0 : item.need) : buyable(need - usable, item.unit);
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }
+
+  // New bought[key] value after ticking (done = true) or unticking an item.
+  function tick(item, skip, got = {}, done) {
+    const next = {};
+    if (item.noQty) return done ? { ...item.needByDay } : next;
+    for (const d of skip) { // skipped days keep only what they really need
+      const kept = Math.min(item.needByDay[d] ?? 0, got[d] ?? 0);
+      if (kept) next[d] = kept;
+    }
+    if (done) {
+      const days = Object.keys(item.needByDay).filter(d => !skip.includes(d));
+      for (const d of days) next[d] = item.needByDay[d];
+      // Rounding up leaves a bit extra: remember it so later needs can use it.
+      next[days.at(-1)] += Math.max(0, sum(Object.values(got)) + item.left - sum(Object.values(next)));
+    }
+    return next;
+  }
+
+  return { build, tick };
+})();
