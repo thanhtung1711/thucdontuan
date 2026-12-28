@@ -324,7 +324,42 @@ function renderDishes() {
   $('#new').onclick = () => { location.hash = '#dish/new'; };
 }
 
+/* ---------- One dish: ingredients and recipe ---------- */
+
+// "Ướp thịt: Trộn…" shows its name in bold. Seasonings and tips are not numbered steps.
+function stepHtml(line) {
+  const [, name, text] = line.match(/^([^:.]{2,40}):\s+(.+)$/) ?? [];
+  const aside = /^(Gia vị|Mẹo)/.test(name ?? '');
+  return `<li${aside ? ' class="aside"' : ''}>${name ? `<b>${esc(name)}</b>${esc(text)}` : esc(line)}</li>`;
+}
+
+function renderDish(id) {
+  const dish = store.getDish(id);
+  if (!dish) { location.replace('#dishes'); return; }
+  const steps = (dish.recipe ?? '').split('\n').filter(Boolean);
+  app.innerHTML = `<header class="top view"><button class="back" id="back" aria-label="Về kho món">‹</button><h1>${esc(dish.name)}</h1></header>
+    <main>
+      <h2 class="part">Nguyên liệu <small>cho ${dish.serves} người</small></h2>
+      ${dish.ingredients.map(i => `<div class="row"><span>${esc(i.name)}</span>
+        <span class="qty">${esc(`${showQty(i.qty)} ${i.unit}`.trim())}</span></div>`).join('') || '<p class="small">Chưa có nguyên liệu.</p>'}
+      <h2 class="part">Cách nấu</h2>
+      ${steps.length ? `<ol class="steps">${steps.map(stepHtml).join('')}</ol>
+        <p class="small measures">1 thìa canh khoảng 15 ml, 1 thìa cà phê khoảng 5 ml, 1 bát khoảng 250 ml.</p>`
+        : '<p class="small">Chưa có cách nấu. Bấm “Sửa món” để ghi cách nhà mình hay làm.</p>'}
+      ${dish.note ? `<h2 class="part">Ghi chú</h2><p>${esc(dish.note)}</p>` : ''}
+      ${steps.length && /^https:/.test(dish.source) ? `<p class="small source">Xem thêm:
+        <a href="${esc(dish.source)}" target="_blank" rel="noopener noreferrer">${esc(new URL(dish.source).hostname.replace(/^www\./, ''))}</a></p>` : ''}
+    </main>
+    <div class="bottom"><div class="foot"><button class="main" id="edit">Sửa món</button></div>${nav('#dishes')}</div>`;
+  $('#back').onclick = () => { location.hash = '#dishes'; };
+  // Replaces this screen, as the form comes back here: no duplicates for the back button.
+  $('#edit').onclick = () => { location.replace('#edit/' + id); };
+}
+
 /* ---------- Dish form ---------- */
+
+// One step per line (the form shows them a blank line apart), without the numbers or dashes people may type themselves.
+const tidySteps = text => text.split('\n').map(l => tidy(l).replace(/^(\d+[.)]|[-•])\s+/, '')).filter(Boolean).join('\n');
 
 let dirty = false; // the open form has unsaved changes
 
@@ -346,18 +381,28 @@ function renderForm(id) {
         <div class="ing head" aria-hidden="true"><span>Tên</span><span>Số lượng</span><span>Đơn vị</span></div>
         <div id="rows">${dish.ingredients.map(ingredientRow).join('') || ingredientRow()}</div>
         <button type="button" class="link" id="add">+ Thêm nguyên liệu</button></div>
+      <div class="field"><label for="recipe">Cách nấu</label><p class="small" id="recipehint">Mỗi bước một dòng, ví dụ “Ướp thịt: để 30 phút”. Sửa thoải mái theo khẩu vị nhà mình.</p>
+        <textarea id="recipe" rows="4" aria-describedby="recipehint">${esc((dish.recipe ?? '').replace(/\n/g, '\n\n'))}</textarea></div>
       <div class="field"><label for="note">Ghi chú</label><input id="note" value="${esc(dish.note)}" placeholder="Không bắt buộc" autocomplete="off"></div>
       ${dish.id ? '<button type="button" class="link danger" id="delete">Xoá món này</button>' : ''}
     </form></main>
     <div class="bottom"><div class="foot"><p class="error" role="alert"></p><button class="main" form="form">Lưu món</button></div></div>`;
 
   const form = $('#form'), rows = $('#rows');
-  const leave = () => { dirty = false; location.replace('#dishes'); };
+  const home = dish.id ? '#dish/' + dish.id : '#dishes';
+  const leave = (to = home) => { dirty = false; location.replace(to); };
   const fail = (msg, input) => { $('.error').textContent = msg; input?.focus(); motion.shake($('.error')); };
-  const attempt = action => {
-    if (trySave(action)) leave();
+  const attempt = (action, to) => {
+    if (trySave(action)) leave(to);
     else fail(SAVE_FAILED);
   };
+
+  // The recipe box grows with its text, so the page scrolls instead of the box.
+  const recipe = $('#recipe');
+  const fit = () => { recipe.style.height = 'auto'; recipe.style.height = `${recipe.scrollHeight + 2}px`; };
+  recipe.oninput = fit;
+  new ResizeObserver(fit).observe(form); // also when the phone is turned
+  fit();
 
   let serves = dish.serves;
   const showServes = () => { $('#serves').innerHTML = stepper(serves, 'Nguyên liệu này cho mấy người'); };
@@ -395,12 +440,12 @@ function renderForm(id) {
     e.target.closest('.ing').remove();
     dirty = true;
   };
-  $('#cancel').onclick = () => { location.hash = '#dishes'; };
+  $('#cancel').onclick = () => { location.replace(home); };
   if (dish.id) $('#delete').onclick = () => {
     const question = store.isPlanned(dish.id, today())
       ? `Món “${dish.name}” đang có trong thực đơn. Xoá khỏi kho và bỏ luôn khỏi thực đơn?`
       : `Xoá món “${dish.name}”?`;
-    if (confirm(question)) attempt(() => store.deleteDish(dish.id));
+    if (confirm(question)) attempt(() => store.deleteDish(dish.id), '#dishes');
   };
 
   form.onsubmit = e => {
@@ -420,7 +465,7 @@ function renderForm(id) {
       }
       ingredients.push(item);
     }
-    attempt(() => store.saveDish({ ...dish, name, note: tidy($('#note').value), serves, ingredients }));
+    attempt(() => store.saveDish({ ...dish, name, note: tidy($('#note').value), recipe: tidySteps(recipe.value), serves, ingredients }));
   };
 }
 
@@ -436,12 +481,14 @@ function route() {
   if (dirty && !confirm('Bỏ những thay đổi chưa lưu?')) { location.hash = shown; return; }
   dirty = false;
   if (shown === '#dishes') dishScroll = scrollY;
-  const backToList = hash === '#dishes' && shown?.startsWith('#dish/');
-  // Tabs slide by their order; forms and pickers lie "deeper", to the right.
-  const depth = h => { const i = TABS.findIndex(t => t[0] === h); return i < 0 ? TABS.length : i; };
+  const backToList = hash === '#dishes' && /^#(dish|edit)\//.test(shown);
+  // Tabs slide by their order; other screens lie "deeper", to the right, the edit form deepest.
+  const depth = h => { const i = TABS.findIndex(t => t[0] === h); return i >= 0 ? i : TABS.length + h.startsWith('#edit/'); };
   if (shown) motion.enter(app, depth(hash) < depth(shown) ? -1 : 1);
   shown = hash;
-  if (hash.startsWith('#dish/')) renderForm(hash.slice(6));
+  if (hash === '#dish/new') renderForm('new');
+  else if (hash.startsWith('#dish/')) renderDish(hash.slice(6));
+  else if (hash.startsWith('#edit/')) renderForm(hash.slice(6));
   else if (hash.startsWith('#pick/')) { const [, date, meal] = hash.split('/'); renderPicker(date, Number(meal)); }
   else if (hash === '#shop') renderShop();
   else if (hash === '#dishes') renderDishes();

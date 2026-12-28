@@ -4,6 +4,9 @@ const store = (() => {
   const KEY = 'thucdontuan';
   const SAMPLE_VERSION = 2; // 1: first 6 dishes, 2: the full list
 
+  // Kept apart from SAMPLE_VERSION, whose change would bring deleted samples back.
+  const RECIPE_VERSION = 2; // unset: none, true: brief ones, 2: detailed ones
+
   const DEFAULT_PEOPLE = 5; // people at home, until changed in the app
   const SAMPLE_SERVES = 4;  // sample quantities are for 4 people
 
@@ -17,11 +20,24 @@ const store = (() => {
   const fromSample = d => ({
     id: newId(), name: d.name, note: '', serves: SAMPLE_SERVES,
     ingredients: d.ingredients.map(([name, qty, unit]) => ({ name, qty, unit })),
+    ...SAMPLE_RECIPES[d.name],
   });
+
+  const hash = text => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 0).toString(16);
+
+  // Gives stored dishes their sample recipe, never touching one the user wrote or emptied.
+  function updateRecipes(data) {
+    const byName = new Map(Object.entries(SAMPLE_RECIPES).map(([name, r]) => [name.toLowerCase(), r]));
+    const outdated = d => data.recipes ? BRIEF_RECIPES.has(hash(d.recipe ?? '')) : !d.recipe;
+    for (const d of data.dishes) if (outdated(d)) Object.assign(d, byName.get(d.name.toLowerCase()));
+    data.recipes = RECIPE_VERSION;
+    write(data);
+  }
 
   // Data saved by an older version gets only the newer samples, so that
   // samples the user already edited or deleted are left alone.
   function upgrade(data) {
+    if (data.recipes !== RECIPE_VERSION) updateRecipes(data);
     data.people ??= DEFAULT_PEOPLE;
     for (const d of data.dishes) d.serves ??= SAMPLE_SERVES;
     if (data.samples === SAMPLE_VERSION) return data;
@@ -41,13 +57,14 @@ const store = (() => {
       if (Array.isArray(data?.dishes)) return upgrade({ plan: {}, ...data });
       localStorage.setItem(KEY + '-broken', raw); // keep unreadable data for recovery
     }
-    const data = { plan: {}, dishes: SAMPLE_DISHES.map(fromSample), samples: SAMPLE_VERSION, people: DEFAULT_PEOPLE };
+    const data = { plan: {}, dishes: SAMPLE_DISHES.map(fromSample), samples: SAMPLE_VERSION, recipes: RECIPE_VERSION, people: DEFAULT_PEOPLE };
     write(data);
     return data;
   }
 
   return {
-    // Dish: { id, name, note, serves, ingredients: [{ name, qty: number|null, unit }] }
+    // Dish: { id, name, note, serves, ingredients: [{ name, qty: number|null, unit }],
+    //   recipe?: one step per line, source?: related article }
     getDishes: () => read().dishes.sort((a, b) => a.name.localeCompare(b.name, 'vi')),
     getDish: id => read().dishes.find(d => d.id === id),
 

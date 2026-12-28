@@ -5,7 +5,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
 h1, h2, p { margin: 0; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid #e39a1c; outline-offset: -3px; }
 
@@ -24,6 +24,8 @@ nav a[aria-current] { color: var(--green); font-weight: 700; box-shadow: inset 0
 .danger { color: var(--red); }
 .x { height: 48px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 20px; }
 input { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid #b9cbb2; border-radius: 12px; background: #fff; }
+
+textarea { display: block; width: 100%; min-height: 120px; margin-top: 6px; padding: 12px; border: 1px solid #b9cbb2; border-radius: 12px; background: #fff; line-height: 1.5; resize: none; overflow: hidden; }
 
 .dish { display: block; width: 100%; min-height: 62px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; overflow-wrap: anywhere; }
 .dish b, .dish small { display: block; }
@@ -82,6 +84,23 @@ input { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1p
 .sep { margin-top: 20px; color: var(--muted); font-size: 16px; }
 .extra { display: flex; gap: 8px; }
 .extra .main { flex: none; width: 84px; min-height: 48px; }
+
+/* One dish */
+.top.view { justify-content: flex-start; }
+.top.view h1 { min-width: 0; overflow-wrap: anywhere; }
+.back { flex: none; width: 44px; height: 48px; margin-left: -12px; padding: 0; border: 0; background: none; color: var(--green); font-size: 32px; line-height: 1; }
+.part { margin: 20px 0 6px; font-size: 18px; }
+.part:first-child { margin-top: 0; }
+.part small { color: var(--muted); font-size: 14px; font-weight: 400; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; padding: 8px 0 8px 40px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; counter-increment: step; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: 8px; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: #d3ebcb; font-size: 14px; font-weight: 700; }
+.steps b { display: block; }
+.steps .aside { margin: 4px 0 8px; padding: 12px 14px; border-radius: 12px; background: #e6f3e1; counter-increment: none; }
+.steps .aside::before { content: none; }
+.measures { margin-top: 12px; }
+.source { margin-top: 8px; }
+.source a { color: var(--green); }
 
 /* Number of people */
 .stepper { display: flex; align-items: center; }
