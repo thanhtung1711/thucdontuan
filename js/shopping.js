@@ -7,13 +7,15 @@ const shopping = (() => {
 
   // Round up to an amount one can actually buy. Done on merged totals, never per
   // dish, so that 3.75 + 3.75 eggs becomes 8 and not 4 + 4 plus waste elsewhere.
-  function buyable(n, unit) {
+  // `need` is the full amount when n is only the missing part: halves are for items
+  // needing half in total, so nobody is told to buy 0.5 more garlic.
+  function buyable(n, unit, need = n) {
     if (n < 1e-6) return 0;
     const u = unit.toLowerCase();
     let step = 1;
     if (['kg', 'ký', 'kí', 'cân', 'lạng', 'l', 'lít'].includes(u)) step = 0.1;
     else if (['g', 'gr', 'gram', 'gam', 'ml'].includes(u)) step = n < 10 ? 1 : 10;
-    else if (n <= 0.5) step = 0.5; // half a pineapple
+    else if (need <= 0.5) step = 0.5; // half a pineapple
     return Math.round(Math.ceil(n / step - 1e-6) * step * 1000) / 1000;
   }
 
@@ -43,7 +45,7 @@ const shopping = (() => {
       const usable = sum(Object.values(got)) - reserved;
       item.need = buyable(need, item.unit);
       // No quantity ("a bit of salt"): one purchase covers every dish.
-      item.left = item.noQty ? (Object.keys(got).length ? 0 : item.need) : buyable(need - usable, item.unit);
+      item.left = item.noQty ? (Object.keys(got).length ? 0 : item.need) : buyable(need - usable, item.unit, need);
     }
     return list.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   }

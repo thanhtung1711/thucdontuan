@@ -75,7 +75,11 @@ const store = (() => {
       const data = read();
       const meals = data.plan[date] ??= [[], [], []];
       meals[meal] = meals[meal].filter(x => x !== dishId);
-      if (on) meals[meal].push(dishId);
+      if (on) {
+        meals[meal].push(dishId);
+        // Planning a dish always puts its day (back) on the shopping list.
+        for (const shop of Object.values(data.shop ?? {})) shop.skip = shop.skip.filter(d => d !== date);
+      }
       write(data);
     },
 
@@ -101,7 +105,7 @@ const store = (() => {
     },
 
     // Shopping state of the week starting on `monday`:
-    // { skip: [date], bought: { itemKey: { date: qty } }, extras: [{ id, name, done }] }
+    // { skip: [dates the user left out], bought: { itemKey: { date: qty } }, extras: [{ id, name, done }] }
     getShop: monday => ({ skip: [], bought: {}, extras: [], ...read().shop?.[monday] }),
 
     // `change` receives the state above and modifies it in place.

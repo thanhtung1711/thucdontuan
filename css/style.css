@@ -70,7 +70,7 @@ input { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1p
 .toggles button { color: var(--muted); border-color: var(--line); }
 .toggles [aria-pressed="true"] { background: #d3ebcb; color: var(--ink); border-color: var(--green); }
 .toggles [aria-pressed="false"] b { text-decoration: line-through; font-weight: 400; }
-.buy { display: flex; align-items: center; gap: 14px; flex: 1; width: 100%; min-width: 0; min-height: 62px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+.buy { display: flex; align-items: center; gap: 14px; flex: 1; width: 100%; min-width: 0; min-height: 62px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: var(--bg); text-align: left; }
 .buy .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .buy b, .buy small { display: block; }
 .buy b { font-size: 17px; }
@@ -97,3 +97,23 @@ input { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1p
 .range { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 16px 8px; min-height: 48px; padding: 6px 14px; border: 1px solid #b9cbb2; border-radius: 12px; background: #fff; text-align: left; }
 .range i { font-style: normal; color: var(--green); }
 .range[aria-expanded="true"] i { transform: rotate(180deg); }
+
+/* Motion (see js/motion.js) */
+body { overflow-x: clip; }
+button { transition: transform .12s, background-color .18s, border-color .18s, color .18s; }
+button:active:not(:disabled) { transform: scale(.95); }
+.dish:active, .buy:active { transform: scale(.985); }
+.box { transition: background-color .18s; }
+.range i { transition: transform .2s; }
+.toggles button:disabled { opacity: .45; cursor: default; border-color: transparent; }
+.toggles button:disabled b { text-decoration: none; }
+.enter main { animation: slide-in .24s cubic-bezier(.2, .8, .2, 1); }
+/* The rail is position: fixed, which a moving parent would displace: show it afterwards. */
+.enter .rail { visibility: hidden; }
+.bubble:not([hidden]) { animation: fade-in .12s; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(var(--from)); } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, .enter main { animation: none !important; transition: none !important; }
+  button:active:not(:disabled) { transform: none; }
+}

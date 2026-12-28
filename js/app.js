@@ -134,17 +134,31 @@ function renderWeek() {
           <button class="x" data-meal="${m}" data-remove="${esc(id)}" aria-label="Bỏ ${esc(dishes.get(id).name)}">×</button></div>`).join('')}
         <button class="link add" data-pick="${m}">+ Thêm món</button></section>`).join('')}</main>
     <div class="bottom">${nav('#week')}</div>`;
-  app.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { day = b.dataset.go; renderWeek(); }; });
+  app.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => {
+    const direction = Math.sign(b.dataset.go.localeCompare(day));
+    day = b.dataset.go;
+    renderWeek();
+    if (direction) motion.enter(app, direction);
+  }; });
   const save = action => { if (!trySave(action)) alert(SAVE_FAILED); renderWeek(); };
   $('.household').onclick = e => {
     const step = Number(e.target.closest('button')?.dataset.step);
-    if (step) save(() => store.setHousehold(household + step));
+    if (!step) return;
+    save(() => store.setHousehold(household + step));
+    motion.pop($('.household .stepper span'));
   };
   $('main').onclick = e => {
     const { pick, meal, step, remove } = e.target.closest('button')?.dataset ?? {};
     if (pick) location.hash = `#pick/${day}/${pick}`;
-    else if (step) save(() => store.setPeople(day, Number(meal), people[meal] + Number(step)));
-    else if (remove) save(() => store.setInMeal(day, Number(meal), remove, false));
+    else if (step) {
+      save(() => store.setPeople(day, Number(meal), people[meal] + Number(step)));
+      motion.pop(app.querySelectorAll('.meal')[meal].querySelector('.stepper span'));
+    } else if (remove) {
+      const row = e.target.closest('.row');
+      if (!trySave(() => store.setInMeal(day, Number(meal), remove, false))) { alert(SAVE_FAILED); return; }
+      // Skip the refresh if the screen was already replaced meanwhile.
+      motion.fold(row).then(() => { if (row.isConnected) renderWeek(); });
+    }
   };
 }
 
@@ -174,6 +188,7 @@ function renderPicker(date, meal) {
     if (!trySave(() => store.setInMeal(date, meal, b.dataset.id, on))) { alert(SAVE_FAILED); return; }
     b.setAttribute('aria-checked', on);
     b.firstElementChild.textContent = on ? '✓' : '';
+    motion.pop(b.firstElementChild);
   };
   $('#done').onclick = () => { location.replace('#week'); };
 }
@@ -193,9 +208,9 @@ function renderShop() {
   app.innerHTML = `<header class="top"><h1>Đi chợ</h1><p id="count" aria-live="polite"></p></header>
     <button class="range" aria-expanded="${rangeOpen}" aria-controls="days"><span>Mua cho: <b></b></span><i>▾</i></button>
     <div id="days" ${rangeOpen ? '' : 'hidden'}>${weekBar(week)}
-    <p class="small hint">Bấm vào ngày để bỏ bớt hoặc chọn lại.</p>
+    <p class="small hint">Ngày đã lên món được chọn sẵn. Bấm để bỏ bớt.</p>
     <div class="days toggles">${week.map((d, i) =>
-      `<button data-day="${d}" aria-label="${dayTitle(d)}">${DAYS[i]}<b>${Number(d.slice(8))}</b></button>`).join('')}</div></div>
+      `<button data-day="${d}" ${planned[i].dishes.length ? '' : 'disabled'} aria-label="${dayTitle(d)}">${DAYS[i]}<b>${Number(d.slice(8))}</b></button>`).join('')}</div></div>
     <main id="buylist"></main>
     <div class="bottom"><form class="foot extra"><input placeholder="Thêm đồ khác: sữa, giấy ăn…" aria-label="Thêm đồ ngoài thực đơn" autocomplete="off" enterkeyhint="done">
       <button class="main">Thêm</button></form>${nav('#shop')}</div>`;
@@ -223,30 +238,40 @@ function renderShop() {
     const bought = items.filter(i => !i.left).map(itemRow).join('') + extras(true);
     const total = items.length + state.extras.length;
     const doneCount = items.filter(i => !i.left).length + state.extras.filter(x => x.done).length;
-    const picked = week.filter(d => !state.skip.includes(d));
+    const filled = planned.filter(p => p.dishes.length).map(p => p.date);
+    const picked = filled.filter(d => !state.skip.includes(d));
     const span = `${showDate(week[0])} – ${showDate(week[6])}`;
     $('.range b').textContent = picked.length === 7 ? `cả tuần ${span}`
-      : picked.length ? `${picked.map(d => DAYS[weekday(d)]).join(', ')} (tuần ${span})` : 'chưa chọn ngày nào';
+      : picked.length ? `${picked.map(d => DAYS[weekday(d)]).join(', ')} (${span})` : `${filled.length ? 'chưa chọn ngày nào' : 'chưa lên món'} (tuần ${span})`;
     $('#count').textContent = total ? `Đã mua ${doneCount}/${total}` : '';
-    app.querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', !state.skip.includes(b.dataset.day)));
+    app.querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', !b.disabled && !state.skip.includes(b.dataset.day)));
     $('#buylist').innerHTML = todo
       + (todoExtras ? `<h2 class="sep">Đồ khác</h2>${todoExtras}` : '')
       + (total && doneCount === total ? '<p class="empty">Đã mua đủ hết rồi.</p>' : '')
       + (bought ? `<h2 class="sep">Đã mua</h2>${bought}` : '')
-      || '<p class="empty">Chưa có gì để mua. Lên món ở mục Thực đơn, nguyên liệu sẽ tự hiện ở đây.</p>';
+      || `<p class="empty">${filled.length && !picked.length ? 'Bạn chưa chọn ngày nào để mua.'
+        : 'Chưa có gì để mua. Lên món ở mục Thực đơn, nguyên liệu sẽ tự hiện ở đây.'}</p>`;
   };
+  const rowKey = el => el.dataset.key ?? el.querySelector('[data-extra]')?.dataset.extra ?? el.textContent;
   const change = fn => {
     const ok = trySave(() => store.updateShop(monday, fn));
     if (!ok) alert(SAVE_FAILED);
-    update();
+    motion.reorder($('#buylist'), rowKey, update);
     return ok;
   };
   update();
 
-  app.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { day = b.dataset.go; renderShop(); }; });
+  app.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => {
+    const direction = Math.sign(b.dataset.go.localeCompare(day));
+    day = b.dataset.go;
+    renderShop();
+    motion.enter(app, direction);
+  }; });
   $('.range').onclick = () => {
     rangeOpen = !rangeOpen;
-    $('#days').hidden = !rangeOpen;
+    const days = $('#days');
+    if (rangeOpen) { days.hidden = false; motion.unfold(days); }
+    else motion.fold(days).then(() => { days.hidden = !rangeOpen; });
     $('.range').setAttribute('aria-expanded', rangeOpen);
   };
   $('.toggles').onclick = e => {
@@ -258,8 +283,11 @@ function renderShop() {
     if (key) {
       const item = items.find(i => i.key === key);
       change(s => { s.bought[key] = shopping.tick(item, s.skip, s.bought[key], item.left > 0); });
-    } else if (extra) change(s => { const x = s.extras.find(x => x.id === extra); if (x) x.done = !x.done; });
-    else if (remove) change(s => { s.extras = s.extras.filter(x => x.id !== remove); });
+      motion.pop([...app.querySelectorAll('[data-key]')].find(b => b.dataset.key === key)?.querySelector('.box'));
+    } else if (extra) {
+      change(s => { const x = s.extras.find(x => x.id === extra); if (x) x.done = !x.done; });
+      motion.pop($(`[data-extra="${extra}"] .box`));
+    } else if (remove) change(s => { s.extras = s.extras.filter(x => x.id !== remove); });
   };
   $('.extra').onsubmit = e => {
     e.preventDefault();
@@ -322,7 +350,7 @@ function renderForm(id) {
 
   const form = $('#form'), rows = $('#rows');
   const leave = () => { dirty = false; location.replace('#dishes'); };
-  const fail = (msg, input) => { $('.error').textContent = msg; input?.focus(); };
+  const fail = (msg, input) => { $('.error').textContent = msg; input?.focus(); motion.shake($('.error')); };
   const attempt = action => {
     if (trySave(action)) leave();
     else fail(SAVE_FAILED);
@@ -337,6 +365,7 @@ function renderForm(id) {
     serves += step;
     dirty = true;
     showServes();
+    motion.pop($('#serves .stepper span'));
   };
   form.oninput = e => {
     dirty = true;
@@ -355,6 +384,7 @@ function renderForm(id) {
   };
   $('#add').onclick = () => {
     rows.insertAdjacentHTML('beforeend', ingredientRow());
+    motion.unfold(rows.lastElementChild);
     rows.lastElementChild.querySelector('input').focus();
   };
   rows.onclick = e => {
@@ -404,6 +434,9 @@ function route() {
   dirty = false;
   if (shown === '#dishes') dishScroll = scrollY;
   const backToList = hash === '#dishes' && shown?.startsWith('#dish/');
+  // Tabs slide by their order; forms and pickers lie "deeper", to the right.
+  const depth = h => { const i = TABS.findIndex(t => t[0] === h); return i < 0 ? TABS.length : i; };
+  if (shown) motion.enter(app, depth(hash) < depth(shown) ? -1 : 1);
   shown = hash;
   if (hash.startsWith('#dish/')) renderForm(hash.slice(6));
   else if (hash.startsWith('#pick/')) { const [, date, meal] = hash.split('/'); renderPicker(date, Number(meal)); }
