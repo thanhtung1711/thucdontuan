@@ -13,13 +13,28 @@ const shopping = (() => {
     if (n < 1e-6) return 0;
     const u = unit.toLowerCase();
     let step = 1;
-    if (['kg', 'ký', 'kí', 'cân', 'lạng', 'l', 'lít'].includes(u)) step = 0.1;
-    else if (['g', 'gr', 'gram', 'gam', 'ml'].includes(u)) step = n < 10 ? 1 : 10;
+    if (u === 'g' || u === 'ml') step = n < 10 ? 1 : 10;
     else if (need <= 0.5) step = 0.5; // half a pineapple
     return Math.round(Math.ceil(n / step - 1e-6) * step * 1000) / 1000;
   }
 
-  // Merge only when name and unit both match. Items without a quantity stay apart.
+  // Weights are added up in g and volumes in ml, so 300 g + 0.2 kg is one line.
+  const UNITS = {
+    g: ['g', 1], gr: ['g', 1], gram: ['g', 1], gam: ['g', 1], lạng: ['g', 100],
+    kg: ['g', 1000], ký: ['g', 1000], kí: ['g', 1000], cân: ['g', 1000],
+    ml: ['ml', 1], l: ['ml', 1000], lít: ['ml', 1000],
+  };
+  function toBase(ing) {
+    const [unit, times] = (ing.qty !== null && UNITS[ing.unit.toLowerCase()]) || [ing.unit, 1];
+    return { ...ing, unit, qty: ing.qty === null ? null : ing.qty * times };
+  }
+  // Back to a readable amount: 1250 g -> [1.25, 'kg'].
+  function readable(n, unit) {
+    if (n >= 1000 && (unit === 'g' || unit === 'ml')) return [n / 1000, unit === 'g' ? 'kg' : 'lít'];
+    return [n, unit];
+  }
+
+  // Merge only when name and (converted) unit both match. Items without a quantity stay apart.
   const keyOf = i => [i.name.toLowerCase(), i.unit.toLowerCase(), i.qty === null ? 'any' : 'qty'].join('|');
 
   // week: [{ date, dishes: [{ dish, factor }] }] for all 7 days; factor = people eating / dish.serves.
@@ -28,7 +43,8 @@ const shopping = (() => {
   function build(week, skip, bought) {
     const items = new Map();
     for (const { date, dishes } of week) {
-      for (const { dish, factor } of dishes) for (const ing of dish.ingredients) {
+      for (const { dish, factor } of dishes) for (const raw of dish.ingredients) {
+        const ing = toBase(raw);
         const key = keyOf(ing);
         if (!items.has(key)) items.set(key, { key, name: ing.name, unit: ing.unit, noQty: ing.qty === null, dishes: new Set(), needByDay: {} });
         const item = items.get(key);
@@ -67,5 +83,5 @@ const shopping = (() => {
     return next;
   }
 
-  return { build, tick };
+  return { build, tick, readable };
 })();

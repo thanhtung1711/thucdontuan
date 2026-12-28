@@ -216,7 +216,10 @@ function renderShop() {
       <button class="main">Thêm</button></form>${nav('#shop')}</div>`;
 
   let items, state;
-  const amount = (n, item) => `${showQty(n)} ${esc(item.unit)}`.trim();
+  const amount = (n, item) => {
+    const [qty, unit] = shopping.readable(n, item.unit);
+    return `${showQty(qty)} ${esc(unit)}`.trim();
+  };
   const row = (attrs, done, name, note, qty) => `<button class="buy" role="checkbox" aria-checked="${done}" ${attrs}>
     <i class="box">${done ? '✓' : ''}</i><span class="name"><b>${esc(name)}</b>${note ? `<small>${note}</small>` : ''}</span>
     <span class="qty">${qty}</span></button>`;
@@ -446,5 +449,15 @@ function route() {
   scrollTo(0, backToList ? dishScroll : 0);
 }
 addEventListener('hashchange', route);
+
+// App left open overnight: move on to the new day when it is looked at again.
+let lastToday = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || today() === lastToday) return;
+  if (day === lastToday) day = today();
+  lastToday = today();
+  if (shown === '#week') renderWeek();
+  if (shown === '#shop') renderShop();
+});
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 route();
